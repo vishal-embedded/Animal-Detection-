@@ -1,0 +1,70 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<style>
+    body {
+        background-color: #121212;
+        color: #f8f9fa;
+        min-height: 100vh;
+    }
+    .stream-card {
+        background-color: #1a1a1a;
+        border-radius: 14px;
+        padding: 24px;
+        box-shadow: 0 8px 30px rgba(0,0,0,0.7);
+        border: 1px solid #2e2e2e;
+        display: inline-block;
+        max-width: 95%;
+    }
+    #liveFeed {
+        max-width: 100%;
+        height: auto;
+        border-radius: 8px;
+        border: 2px solid #28a745;
+        background-color: #000;
+    }
+    .model-selector {
+        background-color: #222;
+        border-radius: 10px;
+        padding: 10px 16px;
+        display: inline-flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        justify-content: center;
+        margin-bottom: 20px;
+    }
+</style>
+
+<div class="container text-center py-4">
+    <h2 class="mb-2 text-light" style="font-family: 'Lobster', cursive; color: #4ade80;">Live Wildlife Detection</h2>
+    <p class="text-secondary small mb-3">Detecting real-time wildlife via webcam with YOLOv8</p>
+
+    <!-- Model Switcher Bar -->
+    <div class="model-selector shadow-sm">
+        <span class="align-self-center text-secondary small fw-semibold me-2">AI Detection Model:</span>
+        {% for m in available_models %}
+        <a href="{% url 'wild' %}?model={{ m.id }}" class="btn btn-sm {% if selected_model == m.id %}btn-success fw-bold{% else %}btn-outline-secondary text-light{% endif %}">
+            {{ m.name }} ({{ m.species_count }} Species)
+        </a>
+        {% endfor %}
+    </div>
+
+    <div>
+        <p class="small text-secondary mb-3">
+            <strong class="text-light">Active Species:</strong> {{ model_info.animals }}
+        </p>
+    </div>
+
+    <div class="stream-card">
+        <img id="liveFeed" src="{% url 'detection' %}?model={{ selected_model }}" alt="Live Camera Feed"><br>
+        <div class="mt-4 d-flex justify-content-center gap-3">
+            <a class="btn btn-outline-info px-4 py-2" href="{% url 'video_upload' %}">
+                🎥 Switch to Video Upload
+            </a>
+            <a class="btn btn-danger px-4 py-2" href="{% url 'home' %}">
+                ⏹ Stop Camera
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock content %}

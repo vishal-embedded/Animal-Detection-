@@ -1,0 +1,18 @@
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.sqlite3
+.DS_Store
+**/.DS_Store
+runs/
+staticfiles/
+
+# Exclude duplicate unused model and >100MB weight file (auto-downloaded at runtime)
+project/best.pt
+project/model/forest_animals.pt
+
+# Exclude uploaded test videos except the bundled demo
+media/videos/*
+!media/videos/wildlife_safari_demo.mp4

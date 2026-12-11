@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wild Animal Detection System | Multi-Model YOLOv8 & Django</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Lobster&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --accent: #4ade80;
+      --accent-dark: #16a34a;
+      --bg-deep: #0b0f14;
+      --bg-card: #131922;
+      --border-subtle: rgba(255, 255, 255, 0.1);
+    }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-deep);
+      color: #e5e7eb;
+    }
+    .brand-font {
+      font-family: 'Lobster', cursive;
+      color: var(--accent);
+    }
+    .hero {
+      position: relative;
+      background: linear-gradient(135deg, rgba(11, 15, 20, 0.92), rgba(19, 25, 34, 0.85)),
+                  url('assets/lynx_raw.jpg') center/cover no-repeat;
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 6rem 1rem 5rem;
+    }
+    .glass-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+    .species-badge {
+      background: rgba(74, 222, 128, 0.12);
+      border: 1px solid rgba(74, 222, 128, 0.3);
+      color: #bbf7d0;
+      padding: 0.45rem 0.85rem;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      font-weight: 500;
+      display: inline-block;
+      margin: 0.25rem;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .species-badge:hover {
+      transform: translateY(-2px);
+      background: rgba(74, 222, 128, 0.25);
+    }
+    .species-badge.forest {
+      background: rgba(56, 189, 248, 0.12);
+      border-color: rgba(56, 189, 248, 0.3);
+      color: #bae6fd;
+    }
+    .species-badge.original {
+      background: rgba(251, 191, 36, 0.12);
+      border-color: rgba(251, 191, 36, 0.3);
+      color: #fde68a;
+    }
+    .demo-img {
+      width: 100%;
+      max-height: 400px;
+      object-fit: cover;
+      border-radius: 12px;
+      border: 2px solid rgba(74, 222, 128, 0.4);
+    }
+    pre {
+      background: #090c10;
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 1rem 1.25rem;
+      color: #a7f3d0;
+      font-size: 0.9rem;
+    }
+    .nav-blur {
+      background: rgba(11, 15, 20, 0.85);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Navbar -->
+  <nav class="navbar navbar-expand-lg navbar-dark sticky-top nav-blur">
+    <div class="container">
+      <a class="navbar-brand brand-font fs-3" href="#">Wild Animal Detection</a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navMenu">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse justify-content-end" id="navMenu">
+        <ul class="navbar-nav gap-2 align-items-lg-center">
+          <li class="nav-item"><a class="nav-link" href="#demo">Live Showcase</a></li>
+          <li class="nav-item"><a class="nav-link" href="#species">25+ Species</a></li>
+          <li class="nav-item"><a class="nav-link" href="#models">AI Models</a></li>
+          <li class="nav-item"><a class="nav-link" href="#quickstart">Quick Start</a></li>
+          <li class="nav-item ms-lg-2">
+            <a class="btn btn-success btn-sm px-3 fw-semibold" href="https://github.com/vishalnagarajan-source/Animal-Detection" target="_blank" rel="noopener">
+              GitHub Repo ↗
+            </a>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Hero Section -->
+  <header class="hero text-center">
+    <div class="container">
+      <span class="badge rounded-pill text-bg-success bg-opacity-25 border border-success text-success px-3 py-2 mb-3">
+        YOLOv8 • Django • OpenCV • Real-Time MJPEG
+      </span>
+      <h1 class="display-3 fw-bold text-white mb-3">
+        Real-Time <span class="brand-font">Wild Animal</span> Detection System
+      </h1>
+      <p class="lead text-secondary mx-auto mb-4" style="max-width: 720px;">
+        An AI-powered computer vision web application supporting both <strong>Live Webcam Streaming</strong> and
+        <strong>Uploaded Video Frame-by-Frame Detection</strong> across <strong>25+ wildlife species</strong> with on-the-fly model switching.
+      </p>
+      <div class="d-flex justify-content-center gap-3 flex-wrap">
+        <a href="#quickstart" class="btn btn-success btn-lg px-4 fw-semibold shadow">Get Started Locally</a>
+        <a href="https://github.com/vishalnagarajan-source/Animal-Detection" target="_blank" rel="noopener" class="btn btn-outline-light btn-lg px-4">
+          View Source on GitHub
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Interactive Detection Output Showcase -->
+  <section id="demo" class="py-5">
+    <div class="container">
+      <div class="text-center mb-4">
+        <h2 class="fw-bold text-white">Real YOLOv8 Detection Showcase</h2>
+        <p class="text-secondary">Toggle between raw input images and actual YOLOv8 inference outputs generated by the project models.</p>
+      </div>
+
+      <div class="row g-4">
+        <div class="col-lg-6">
+          <div class="glass-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <div>
+                <h5 class="fw-bold mb-0 text-white">Safari & Predators Model</h5>
+                <small class="text-secondary">Detected: <span class="text-success fw-semibold">Lion (0.89)</span> • ~20ms/frame</small>
+              </div>
+              <div class="btn-group btn-group-sm" role="group">
+                <button class="btn btn-success active" onclick="toggleDemo('lion', 'det', this)">Detected</button>
+                <button class="btn btn-outline-secondary" onclick="toggleDemo('lion', 'raw', this)">Original</button>
+              </div>
+            </div>
+            <img id="lion-img" src="assets/lion_detected.jpg" alt="Lion YOLOv8 Detection" class="demo-img" />
+          </div>
+        </div>
+
+        <div class="col-lg-6">
+          <div class="glass-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <div>
+                <h5 class="fw-bold mb-0 text-white">Forest & Woodland Model</h5>
+                <small class="text-secondary">Detected: <span class="text-info fw-semibold">Eurasian Lynx (0.87)</span> • TrapperAI YOLOv8m</small>
+              </div>
+              <div class="btn-group btn-group-sm" role="group">
+                <button class="btn btn-success active" onclick="toggleDemo('lynx', 'det', this)">Detected</button>
+                <button class="btn btn-outline-secondary" onclick="toggleDemo('lynx', 'raw', this)">Original</button>
+              </div>
+            </div>
+            <img id="lynx-img" src="assets/lynx_detected.jpg" alt="Eurasian Lynx YOLOv8 Detection" class="demo-img" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Core Capabilities -->
+  <section class="py-4">
+    <div class="container">
+      <div class="row g-4">
+        <div class="col-md-4">
+          <div class="glass-card p-4 h-100">
+            <h5 class="fw-bold text-white mb-2">📷 Live Webcam Detection</h5>
+            <p class="text-secondary mb-0">
+              Streams live camera feeds via MJPEG with bounding boxes, confidence scores, an on-screen HUD, and graceful fallback frames if no webcam is attached.
+            </p>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="glass-card p-4 h-100">
+            <h5 class="fw-bold text-white mb-2">🎥 Video Upload & Playback</h5>
+            <p class="text-secondary mb-0">
+              Upload <code>.mp4</code>, <code>.avi</code>, <code>.mov</code>, <code>.mkv</code>, or <code>.webm</code> clips and inspect live YOLOv8 detections synchronized to native video FPS.
+            </p>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="glass-card p-4 h-100">
+            <h5 class="fw-bold text-white mb-2">⚡ Non-Blocking Alerts</h5>
+            <p class="text-secondary mb-0">
+              Supports optional async webhook notifications via <code>IOT_WEBHOOK_URL</code> with a 3-second cooldown so streaming stays completely fluid.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Detectable Species Explorer -->
+  <section id="species" class="py-5">
+    <div class="container">
+      <div class="glass-card p-4 p-md-5">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+          <div>
+            <h2 class="fw-bold text-white mb-1">25+ Detectable Wildlife Species</h2>
+            <p class="text-secondary mb-0">Filter species by AI model pack.</p>
+          </div>
+          <div class="btn-group flex-wrap" role="group">
+            <button class="btn btn-sm btn-success active" onclick="filterSpecies('all', this)">All Species</button>
+            <button class="btn btn-sm btn-outline-secondary" onclick="filterSpecies('safari', this)">Safari (10)</button>
+            <button class="btn btn-sm btn-outline-secondary" onclick="filterSpecies('forest', this)">Forest (18)</button>
+            <button class="btn btn-sm btn-outline-secondary" onclick="filterSpecies('original', this)">Original (4)</button>
+          </div>
+        </div>
+
+        <div id="species-list">
+          <span class="species-badge" data-group="safari">🦁 Lion</span>
+          <span class="species-badge" data-group="safari original">🐯 Tiger</span>
+          <span class="species-badge" data-group="original">🐆 Leopard</span>
+          <span class="species-badge" data-group="safari">🐆 Cheetah</span>
+          <span class="species-badge" data-group="safari">🐆 Jaguar</span>
+          <span class="species-badge" data-group="safari original">🐘 Elephant</span>
+          <span class="species-badge" data-group="safari">🦏 Rhino</span>
+          <span class="species-badge" data-group="safari">🦓 Zebra</span>
+          <span class="species-badge" data-group="safari">🐃 Buffalo</span>
+          <span class="species-badge" data-group="safari">🐼 Panda</span>
+          <span class="species-badge" data-group="safari">🦊 Fox</span>
+
+          <span class="species-badge forest" data-group="forest">🐺 Gray Wolf</span>
+          <span class="species-badge forest" data-group="forest">🐱 Eurasian Lynx</span>
+          <span class="species-badge forest" data-group="forest original">🐗 Wild Boar</span>
+          <span class="species-badge forest" data-group="forest">🦌 Red Deer</span>
+          <span class="species-badge forest" data-group="forest">🦌 Roe Deer</span>
+          <span class="species-badge forest" data-group="forest">🦌 Fallow Deer</span>
+          <span class="species-badge forest" data-group="forest">🦌 Reindeer</span>
+          <span class="species-badge forest" data-group="forest">🫎 Moose</span>
+          <span class="species-badge forest" data-group="forest">🦡 European Badger</span>
+          <span class="species-badge forest" data-group="forest">🦊 Red Fox</span>
+          <span class="species-badge forest" data-group="forest">🐐 Chamois</span>
+          <span class="species-badge forest" data-group="forest">🐏 European Mouflon</span>
+          <span class="species-badge forest" data-group="forest">🐇 Hare</span>
+          <span class="species-badge forest" data-group="forest">🐿️ Red Squirrel</span>
+          <span class="species-badge forest" data-group="forest">🐾 Marten</span>
+          <span class="species-badge forest" data-group="forest">🐦 Bird</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Models Comparison -->
+  <section id="models" class="py-4">
+    <div class="container">
+      <h2 class="fw-bold text-white text-center mb-4">Supported AI Model Modes</h2>
+      <div class="table-responsive glass-card p-3">
+        <table class="table table-dark table-hover align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Mode</th>
+              <th>Weights File</th>
+              <th>Coverage</th>
+              <th>Best For</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="fw-semibold text-success">Safari & Predators (Default)</td>
+              <td><code>project/model/safari_animals.pt</code></td>
+              <td>10 species</td>
+              <td>Lions, Tigers, Elephants, Rhinos, Zebras, Cheetahs (~20ms/frame)</td>
+            </tr>
+            <tr>
+              <td class="fw-semibold text-info">Forest & Woodland</td>
+              <td><code>project/model/forest_animals.pt</code></td>
+              <td>18 species</td>
+              <td>Wolves, Lynx, Wild Boars, Deer, Moose, Badgers (auto-downloaded)</td>
+            </tr>
+            <tr>
+              <td class="fw-semibold text-warning">Combined Ensemble</td>
+              <td><code>safari + forest</code></td>
+              <td>25+ species</td>
+              <td>Maximum wildlife coverage across safari and woodland habitats</td>
+            </tr>
+            <tr>
+              <td class="fw-semibold text-light">Original 4-Class</td>
+              <td><code>project/model/best.pt</code></td>
+              <td>4 species</td>
+              <td>Elephant, Leopard, Boar, Tiger</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Quick Start -->
+  <section id="quickstart" class="py-5">
+    <div class="container">
+      <div class="glass-card p-4 p-md-5">
+        <h2 class="fw-bold text-white mb-3">Quick Start (Run Locally)</h2>
+        <p class="text-secondary">Since real-time YOLOv8 inference and OpenCV video streaming require a Python backend, run the Django server locally:</p>
+        <pre><code>git clone https://github.com/vishalnagarajan-source/Animal-Detection.git
+cd Animal-Detection
+
+python3.11 -m venv venv
+source venv/bin/activate   # Windows: .\venv\Scripts\activate
+
+pip install --upgrade pip
+pip install -r requirements.txt
+
+python manage.py migrate
+python manage.py runserver</code></pre>
+        <p class="text-secondary mb-0">
+          Then open <code>http://127.0.0.1:8000/</code> in your browser and choose either <strong>Live Webcam Detection</strong> or <strong>Video Upload Detection</strong>.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <footer class="py-4 text-center text-secondary border-top border-secondary border-opacity-25">
+    <div class="container small">
+      Wild Animal Detection System • Built with Django, Ultralytics YOLOv8 &amp; OpenCV •
+      <a href="https://github.com/vishalnagarajan-source/Animal-Detection" class="text-success text-decoration-none" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
+  <script>
+    function toggleDemo(animal, mode, btn) {
+      const img = document.getElementById(animal + '-img');
+      img.src = 'assets/' + animal + '_' + (mode === 'det' ? 'detected' : 'raw') + '.jpg';
+      const buttons = btn.parentElement.querySelectorAll('button');
+      buttons.forEach(b => {
+        b.classList.remove('btn-success', 'active');
+        b.classList.add('btn-outline-secondary');
+      });
+      btn.classList.remove('btn-outline-secondary');
+      btn.classList.add('btn-success', 'active');
+    }
+
+    function filterSpecies(group, btn) {
+      const badges = document.querySelectorAll('#species-list .species-badge');
+      badges.forEach(badge => {
+        const groups = badge.getAttribute('data-group').split(' ');
+        if (group === 'all' || groups.includes(group)) {
+          badge.style.display = 'inline-block';
+        } else {
+          badge.style.display = 'none';
+        }
+      });
+      const buttons = btn.parentElement.querySelectorAll('button');
+      buttons.forEach(b => {
+        b.classList.remove('btn-success', 'active');
+        b.classList.add('btn-outline-secondary');
+      });
+      btn.classList.remove('btn-outline-secondary');
+      btn.classList.add('btn-success', 'active');
+    }
+  </script>
+</body>
+</html>

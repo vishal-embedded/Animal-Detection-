@@ -1,0 +1,90 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<style>
+    body {
+        background-color: #121212;
+        color: #f8f9fa;
+        min-height: 100vh;
+    }
+    .player-card {
+        background-color: #1a1a1a;
+        border-radius: 14px;
+        padding: 20px;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.7);
+        border: 1px solid #2e2e2e;
+        display: inline-block;
+        max-width: 100%;
+    }
+    #videoFeed {
+        max-width: 100%;
+        max-height: 70vh;
+        border-radius: 8px;
+        border: 2px solid #28a745;
+        background-color: #000;
+    }
+    .model-selector {
+        background-color: #222;
+        border-radius: 10px;
+        padding: 10px 16px;
+        display: inline-flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        justify-content: center;
+        margin-bottom: 16px;
+    }
+</style>
+
+<div class="container text-center py-4">
+    <div class="mb-2">
+        <h2 class="fw-bold" style="font-family: 'Lobster', cursive; color: #4ade80;">
+            Live Video Wildlife Detection
+        </h2>
+        <p class="text-secondary mb-2">
+            File: <span class="text-light fw-semibold">{{ video_name }}</span>
+        </p>
+
+        <!-- Model Switcher Bar -->
+        <div class="model-selector shadow-sm">
+            <span class="align-self-center text-secondary small fw-semibold me-2">Switch Model:</span>
+            {% for m in available_models %}
+            <a href="{% url 'video_detect' video_name=video_name %}?model={{ m.id }}" class="btn btn-sm {% if selected_model == m.id %}btn-success fw-bold{% else %}btn-outline-secondary text-light{% endif %}">
+                {{ m.name }}
+            </a>
+            {% endfor %}
+        </div>
+
+        <p class="small text-secondary mb-3">
+            <strong class="text-light">Active Species Detected:</strong> {{ model_info.animals }}
+        </p>
+    </div>
+
+    <div class="player-card">
+        <img id="videoFeed" src="{% url 'video_feed' video_name=video_name %}?model={{ selected_model }}" alt="Live Detection Stream"><br>
+
+        <div class="mt-4 d-flex justify-content-center gap-3 flex-wrap">
+            <button class="btn btn-outline-warning px-4 py-2" onclick="replayStream()">
+                🔄 Replay Video
+            </button>
+            <a class="btn btn-outline-info px-4 py-2" href="{% url 'video_upload' %}?model={{ selected_model }}">
+                📁 Upload Another Video
+            </a>
+            <a class="btn btn-outline-secondary px-4 py-2" href="{% url 'wild' %}?model={{ selected_model }}">
+                📷 Switch to Live Webcam
+            </a>
+            <a class="btn btn-danger px-4 py-2" href="{% url 'home' %}">
+                ⏹ Home
+            </a>
+        </div>
+    </div>
+</div>
+
+<script>
+function replayStream() {
+    const feed = document.getElementById('videoFeed');
+    const currentSrc = feed.src.split('&t=')[0].split('?t=')[0];
+    const sep = currentSrc.includes('?') ? '&' : '?';
+    feed.src = currentSrc + sep + 't=' + new Date().getTime();
+}
+</script>
+{% endblock content %}

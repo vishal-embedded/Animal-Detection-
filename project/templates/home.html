@@ -1,0 +1,59 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block content %}
+<style>
+    body {
+        background-image: url("{% static 'bg.jpg' %}");
+        background-size: cover;
+        background-repeat: no-repeat;
+        background-position: center;
+        min-height: 100vh;
+    }
+    .hero-container {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 80vh;
+        color: #ffffff;
+        text-shadow: 2px 2px 8px rgba(0,0,0,0.85);
+    }
+    .action-btn {
+        min-width: 240px;
+    }
+    .species-pill {
+        background: rgba(0, 0, 0, 0.65);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        backdrop-filter: blur(4px);
+        padding: 10px 20px;
+        border-radius: 50px;
+        margin-top: 24px;
+        max-width: 900px;
+    }
+</style>
+
+<div class="hero-container text-center px-3">
+    <h1 class="display-3 fw-bold mb-3" style="font-family: 'Lobster', cursive; color: #4ade80;">Wild Animal Detection System</h1>
+    <p class="lead fs-4 mb-4 text-light">Real-time AI-powered wildlife detection and monitoring with multi-model YOLOv8</p>
+
+    <div class="d-flex justify-content-center gap-3 flex-wrap mb-4">
+        <a href="{% url 'wild' %}" class="btn btn-success btn-lg px-4 py-3 shadow action-btn">
+            📷 Live Webcam Detection
+        </a>
+        <a href="{% url 'video_upload' %}" class="btn btn-primary btn-lg px-4 py-3 shadow action-btn">
+            🎥 Video Upload Detection
+        </a>
+    </div>
+
+    <!-- Supported Animals Banner -->
+    <div class="species-pill text-center shadow">
+        <div class="fw-semibold text-warning mb-1">🐾 Over 25+ Wild Animal Species Detected</div>
+        <div class="small text-light">
+            <strong>Big Cats & Predators:</strong> Lion, Tiger, Leopard, Cheetah, Jaguar, Eurasian Lynx, Gray Wolf, Red Fox, European Badger<br>
+            <strong>Large Mammals:</strong> Elephant, Rhino, Plains Zebra, African Buffalo, Wild Boar, Panda<br>
+            <strong>Ungulates & Forest Wildlife:</strong> Moose, Red Deer, Reindeer, Roe Deer, Fallow Deer, Chamois, Mouflon, Hare
+        </div>
+    </div>
+</div>
+{% endblock content %}

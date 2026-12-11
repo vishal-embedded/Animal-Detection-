@@ -1,0 +1,25 @@
+{% block content %}
+
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow-sm">
+    <div class="container-fluid">
+      <a class="navbar-brand" href="{% url 'home' %}" style="font-family: Lobster, serif; font-size: 25px;">Wild Animal Detection</a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#collapsibleNavbar">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse justify-content-end" id="collapsibleNavbar">
+        <ul class="navbar-nav">
+            <li class="nav-item">
+                <a href="{% url 'home' %}" class="nav-link active">Home</a>
+            </li>
+            <li class="nav-item">
+                <a href="{% url 'wild' %}" class="nav-link">Live Webcam</a>
+            </li>
+            <li class="nav-item">
+                <a href="{% url 'video_upload' %}" class="nav-link">Video Upload</a>
+            </li>
+        </ul>
+      </div>
+    </div>
+</nav>
+
+{% endblock content %}
