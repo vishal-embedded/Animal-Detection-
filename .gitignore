@@ -13,6 +13,8 @@ staticfiles/
 project/best.pt
 project/model/forest_animals.pt
 
-# Exclude uploaded test videos except the bundled demo
+# Exclude uploaded test videos except the bundled demos
 media/videos/*
 !media/videos/wildlife_safari_demo.mp4
+!media/videos/thermal_wildlife_demo.mp4
+!media/videos/night_vision_demo.mp4

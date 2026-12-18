@@ -17,7 +17,7 @@
     .drop-zone {
         border: 2px dashed #28a745;
         border-radius: 10px;
-        padding: 40px 20px;
+        padding: 36px 20px;
         text-align: center;
         background-color: #242424;
         transition: all 0.3s ease;
@@ -35,15 +35,17 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
     }
 </style>
 
 <div class="container py-5">
     <div class="row justify-content-center">
-        <div class="col-lg-8">
+        <div class="col-lg-9">
             <div class="text-center mb-4">
                 <h2 class="display-6 fw-bold" style="font-family: 'Lobster', cursive; color: #4ade80;">Wildlife Video Detection</h2>
-                <p class="text-secondary">Upload a recorded wildlife video to detect animals frame-by-frame in real-time as it plays.</p>
+                <p class="text-secondary">Upload a daylight, Night Vision (IR), or Thermal (LWIR/FLIR) video for real-time AI detection during playback.</p>
             </div>
 
             {% if error_message %}
@@ -57,23 +59,52 @@
                 <form action="{% url 'video_upload' %}" method="POST" enctype="multipart/form-data" id="uploadForm">
                     {% csrf_token %}
 
-                    <div class="mb-4">
-                        <label class="form-label text-light fw-semibold">Select AI Detection Model:</label>
-                        <select name="model" class="form-select bg-dark text-light border-secondary">
-                            {% for m in available_models %}
-                            <option value="{{ m.id }}" {% if selected_model == m.id %}selected{% endif %}>
-                                {{ m.name }} ({{ m.species_count }} Species) — {{ m.animals }}
-                            </option>
-                            {% endfor %}
-                        </select>
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-4">
+                            <label class="form-label text-light fw-semibold small">Camera Vision Mode</label>
+                            <select name="vision" id="visionSelect" class="form-select bg-dark text-light border-secondary" onchange="togglePaletteBox()">
+                                {% for v in vision_modes %}
+                                <option value="{{ v.id }}" {% if selected_vision == v.id %}selected{% endif %}>{{ v.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="col-md-4" id="paletteBox" style="display: {% if selected_vision == 'thermal' %}block{% else %}none{% endif %};">
+                            <label class="form-label text-warning fw-semibold small">Thermal Palette</label>
+                            <select name="palette" class="form-select bg-dark text-light border-warning">
+                                {% for p in thermal_palettes %}
+                                <option value="{{ p.id }}" {% if selected_palette == p.id %}selected{% endif %}>{{ p.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label text-light fw-semibold small">Accuracy Profile</label>
+                            <select name="accuracy" class="form-select bg-dark text-light border-secondary">
+                                {% for a in accuracy_modes %}
+                                <option value="{{ a.id }}" {% if selected_accuracy == a.id %}selected{% endif %}>{{ a.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label text-light fw-semibold small">AI Detection Model Pack</label>
+                            <select name="model" class="form-select bg-dark text-light border-secondary">
+                                {% for m in available_models %}
+                                <option value="{{ m.id }}" {% if selected_model == m.id %}selected{% endif %}>
+                                    {{ m.name }} — {{ m.animals }}
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </div>
                     </div>
 
                     <div class="drop-zone" onclick="document.getElementById('videoFileInput').click();">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" fill="#4ade80" class="bi bi-cloud-arrow-up mb-2" viewBox="0 0 16 16">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" fill="#4ade80" class="bi bi-cloud-arrow-up mb-2" viewBox="0 0 16 16">
                             <path fill-rule="evenodd" d="M7.646 5.146a.5.5 0 0 1 .708 0l2 2a.5.5 0 0 1-.708.708L8.5 6.707V10.5a.5.5 0 0 1-1 0V6.707L6.354 7.854a.5.5 0 1 1-.708-.708z"/>
                             <path d="M4.406 3.342A5.53 5.53 0 0 1 8 2c2.69 0 4.923 2 5.166 4.579A3.999 3.999 0 0 1 15 10a4 4 0 0 1-4 4H5a5 5 0 0 1-4.906-6.046A5.48 5.48 0 0 1 4.406 3.342m-.01.996A4.5 4.5 0 0 0 1 9c0 2.485 2.014 4.5 4.5 4.5h6a3 3 0 0 0 .5-5.958 4.5 4.5 0 0 0-7.604-3.2"/>
                         </svg>
-                        <h5 class="fw-semibold text-white">Click or Drag & Drop Video File</h5>
+                        <h5 class="fw-semibold text-white">Click to Choose Video File</h5>
                         <p class="text-secondary small mb-2">Supported formats: MP4, AVI, MOV, MKV, WEBM</p>
                         <span id="selectedFileName" class="badge bg-success d-none"></span>
                     </div>
@@ -82,7 +113,7 @@
 
                     <div class="text-center mt-4">
                         <button type="submit" class="btn btn-success btn-lg px-5 shadow" id="submitBtn">
-                            Upload & Start Detection
+                            Upload &amp; Start Detection
                         </button>
                     </div>
                 </form>
@@ -90,26 +121,28 @@
 
             {% if existing_videos %}
             <div class="upload-card">
-                <h5 class="fw-bold mb-3 text-white">Sample & Previously Uploaded Videos</h5>
+                <h5 class="fw-bold mb-3 text-white">Sample &amp; Previously Uploaded Videos</h5>
                 {% for vid in existing_videos %}
                 <div class="sample-item">
                     <div>
                         <strong class="text-light">{{ vid.name }}</strong>
                         <span class="badge bg-secondary ms-2">{{ vid.size }}</span>
                     </div>
-                    <a href="{% url 'video_detect' video_name=vid.name %}?model={{ selected_model }}" class="btn btn-outline-success btn-sm">
-                        Detect Live ▶
-                    </a>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <a href="{% url 'video_detect' video_name=vid.name %}?model={{ selected_model }}&vision=standard&accuracy={{ selected_accuracy }}" class="btn btn-outline-success btn-sm">
+                            ☀️ Standard ▶
+                        </a>
+                        <a href="{% url 'video_detect' video_name=vid.name %}?model={{ selected_model }}&vision=night_vision&accuracy={{ selected_accuracy }}" class="btn btn-outline-info btn-sm">
+                            🌙 Night IR ▶
+                        </a>
+                        <a href="{% url 'video_detect' video_name=vid.name %}?model={{ selected_model }}&vision=thermal&accuracy={{ selected_accuracy }}" class="btn btn-outline-warning btn-sm">
+                            🔥 Thermal ▶
+                        </a>
+                    </div>
                 </div>
                 {% endfor %}
             </div>
             {% endif %}
-
-            <div class="text-center mt-4">
-                <a href="{% url 'wild' %}" class="text-secondary text-decoration-none small">
-                    Prefer live webcam feed instead? Click here to switch to Webcam.
-                </a>
-            </div>
         </div>
     </div>
 </div>
@@ -121,6 +154,10 @@ function displaySelectedFile(input) {
         badge.innerText = 'Selected: ' + input.files[0].name;
         badge.classList.remove('d-none');
     }
+}
+function togglePaletteBox() {
+    const sel = document.getElementById('visionSelect').value;
+    document.getElementById('paletteBox').style.display = (sel === 'thermal') ? 'block' : 'none';
 }
 </script>
 {% endblock content %}

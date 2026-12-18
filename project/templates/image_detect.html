@@ -1,0 +1,144 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<style>
+    body {
+        background-color: #121212;
+        color: #f8f9fa;
+        min-height: 100vh;
+    }
+    .panel-card {
+        background-color: #1a1a1a;
+        border-radius: 14px;
+        padding: 24px;
+        border: 1px solid #2e2e2e;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.65);
+    }
+    .preview-img {
+        max-width: 100%;
+        max-height: 520px;
+        border-radius: 10px;
+        border: 2px solid #28a745;
+        background-color: #000;
+    }
+</style>
+
+<div class="container py-4">
+    <div class="text-center mb-4">
+        <h2 class="display-6 fw-bold" style="font-family: 'Lobster', cursive; color: #4ade80;">Max-Accuracy Image Inspector</h2>
+        <p class="text-secondary">Analyze thermal (FLIR/LWIR), night-vision (IR camera-trap), or daylight photos using full Test-Time Augmentation &amp; MegaDetector Cascade.</p>
+    </div>
+
+    {% if error_message %}
+    <div class="alert alert-danger">{{ error_message }}</div>
+    {% endif %}
+
+    <div class="panel-card mb-4">
+        <form method="POST" action="{% url 'image_detect' %}" enctype="multipart/form-data" class="row g-3 align-items-end">
+            {% csrf_token %}
+            <div class="col-md-3">
+                <label class="form-label small text-light fw-semibold">Vision Mode</label>
+                <select name="vision" id="imgVisionSelect" class="form-select bg-dark text-light border-secondary" onchange="toggleImgPalette()">
+                    {% for v in vision_modes %}
+                    <option value="{{ v.id }}" {% if selected_vision == v.id %}selected{% endif %}>{{ v.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-md-2" id="imgPaletteBox" style="display: {% if selected_vision == 'thermal' %}block{% else %}none{% endif %};">
+                <label class="form-label small text-warning fw-semibold">Thermal Palette</label>
+                <select name="palette" class="form-select bg-dark text-light border-warning">
+                    {% for p in thermal_palettes %}
+                    <option value="{{ p.id }}" {% if selected_palette == p.id %}selected{% endif %}>{{ p.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-md-3">
+                <label class="form-label small text-light fw-semibold">AI Model Pack</label>
+                <select name="model" class="form-select bg-dark text-light border-secondary">
+                    {% for m in available_models %}
+                    <option value="{{ m.id }}" {% if selected_model == m.id %}selected{% endif %}>{{ m.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-md-2">
+                <label class="form-label small text-light fw-semibold">Display View</label>
+                <select name="enhanced" class="form-select bg-dark text-light border-secondary">
+                    <option value="1" {% if show_enhanced %}selected{% endif %}>Enhanced</option>
+                    <option value="0" {% if not show_enhanced %}selected{% endif %}>Original</option>
+                </select>
+            </div>
+
+            <input type="hidden" name="accuracy" value="max">
+
+            <div class="col-md-6">
+                <label class="form-label small text-light fw-semibold">Upload Wildlife / Thermal / Night IR Image</label>
+                <input type="file" name="image_file" class="form-control bg-dark text-light border-secondary" accept=".jpg,.jpeg,.png,.bmp,.webp,.tiff" required>
+            </div>
+
+            <div class="col-md-3">
+                <button type="submit" class="btn btn-success w-100 fw-semibold">Analyze Image 🎯</button>
+            </div>
+        </form>
+
+        {% if samples %}
+        <div class="mt-3 pt-3 border-top border-secondary border-opacity-25">
+            <span class="small text-secondary me-2">Quick Sample Tests:</span>
+            {% for s in samples %}
+            <a href="{% url 'image_detect' %}?sample={{ s }}&vision={{ selected_vision }}&model={{ selected_model }}&palette={{ selected_palette }}&accuracy=max" class="btn btn-outline-secondary btn-sm me-1 mb-1">
+                {{ s }}
+            </a>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+
+    {% if result_b64 %}
+    <div class="panel-card">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <div>
+                <h5 class="fw-bold mb-0 text-white">Detection Result: {{ uploaded_name }}</h5>
+                <small class="text-secondary">
+                    Mode: <span class="text-info">{{ vision_info.name }}</span> •
+                    Latency: <span class="text-success">{{ inference_ms }} ms</span> •
+                    Detections: <span class="text-warning fw-bold">{{ detections|length }}</span>
+                </small>
+            </div>
+        </div>
+
+        <div class="row g-4 align-items-start">
+            <div class="col-lg-8 text-center">
+                <img src="{{ result_b64 }}" alt="Detection Output" class="preview-img">
+            </div>
+            <div class="col-lg-4">
+                <h6 class="fw-bold text-light mb-2">Detected Objects</h6>
+                {% if detections %}
+                <div class="list-group">
+                    {% for d in detections %}
+                    <div class="list-group-item bg-dark text-light border-secondary d-flex justify-content-between align-items-center">
+                        <div>
+                            <strong>{{ d.name }}</strong>
+                            <div class="small text-secondary">Source: {{ d.source }}</div>
+                        </div>
+                        <span class="badge bg-success rounded-pill">{{ d.conf }}</span>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="alert alert-secondary small">No animals detected above confidence threshold. Try switching Vision Mode (Thermal / Night IR) or Model Pack.</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+function toggleImgPalette() {
+    const sel = document.getElementById('imgVisionSelect').value;
+    document.getElementById('imgPaletteBox').style.display = (sel === 'thermal') ? 'block' : 'none';
+}
+</script>
+{% endblock content %}

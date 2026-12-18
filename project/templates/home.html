@@ -15,44 +15,54 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        min-height: 80vh;
+        min-height: 82vh;
         color: #ffffff;
         text-shadow: 2px 2px 8px rgba(0,0,0,0.85);
     }
     .action-btn {
-        min-width: 240px;
+        min-width: 215px;
     }
     .species-pill {
-        background: rgba(0, 0, 0, 0.65);
+        background: rgba(10, 14, 20, 0.78);
         border: 1px solid rgba(255, 255, 255, 0.2);
-        backdrop-filter: blur(4px);
-        padding: 10px 20px;
-        border-radius: 50px;
-        margin-top: 24px;
-        max-width: 900px;
+        backdrop-filter: blur(6px);
+        padding: 14px 24px;
+        border-radius: 18px;
+        margin-top: 22px;
+        max-width: 960px;
     }
 </style>
 
-<div class="hero-container text-center px-3">
-    <h1 class="display-3 fw-bold mb-3" style="font-family: 'Lobster', cursive; color: #4ade80;">Wild Animal Detection System</h1>
-    <p class="lead fs-4 mb-4 text-light">Real-time AI-powered wildlife detection and monitoring with multi-model YOLOv8</p>
+<div class="hero-container text-center px-3 py-4">
+    <h1 class="display-3 fw-bold mb-2" style="font-family: 'Lobster', cursive; color: #4ade80;">Wild Animal Detection System</h1>
+    <p class="lead fs-4 mb-4 text-light">Max-Accuracy Multi-Model YOLOv8 + MegaDetector v1000 for Daylight, Night Vision (IR) &amp; Thermal Cameras</p>
 
-    <div class="d-flex justify-content-center gap-3 flex-wrap mb-4">
-        <a href="{% url 'wild' %}" class="btn btn-success btn-lg px-4 py-3 shadow action-btn">
-            📷 Live Webcam Detection
+    <div class="d-flex justify-content-center gap-3 flex-wrap mb-3">
+        <a href="{% url 'wild' %}?vision=standard&model=max_wildlife" class="btn btn-success btn-lg px-4 py-3 shadow action-btn">
+            📷 Live Webcam (RGB)
         </a>
-        <a href="{% url 'video_upload' %}" class="btn btn-primary btn-lg px-4 py-3 shadow action-btn">
-            🎥 Video Upload Detection
+        <a href="{% url 'wild' %}?vision=night_vision&model=max_wildlife" class="btn btn-info btn-lg px-4 py-3 shadow action-btn text-dark fw-semibold">
+            🌙 Night Vision (IR)
+        </a>
+        <a href="{% url 'wild' %}?vision=thermal&model=max_wildlife" class="btn btn-warning btn-lg px-4 py-3 shadow action-btn text-dark fw-semibold">
+            🔥 Thermal Camera
         </a>
     </div>
 
-    <!-- Supported Animals Banner -->
+    <div class="d-flex justify-content-center gap-3 flex-wrap mb-3">
+        <a href="{% url 'video_upload' %}" class="btn btn-primary btn-lg px-4 py-2 shadow action-btn">
+            🎥 Video Upload Detection
+        </a>
+        <a href="{% url 'image_detect' %}" class="btn btn-outline-light btn-lg px-4 py-2 shadow action-btn">
+            🖼️ Image Max-Accuracy Test
+        </a>
+    </div>
+
     <div class="species-pill text-center shadow">
-        <div class="fw-semibold text-warning mb-1">🐾 Over 25+ Wild Animal Species Detected</div>
+        <div class="fw-semibold text-warning mb-1">🐾 Max-Accuracy Multi-Spectrum Wildlife Intelligence (30+ Species)</div>
         <div class="small text-light">
-            <strong>Big Cats & Predators:</strong> Lion, Tiger, Leopard, Cheetah, Jaguar, Eurasian Lynx, Gray Wolf, Red Fox, European Badger<br>
-            <strong>Large Mammals:</strong> Elephant, Rhino, Plains Zebra, African Buffalo, Wild Boar, Panda<br>
-            <strong>Ungulates & Forest Wildlife:</strong> Moose, Red Deer, Reindeer, Roe Deer, Fallow Deer, Chamois, Mouflon, Hare
+            <strong>Vision Modes:</strong> Daylight RGB • Night Vision (Adaptive Gamma + CLAHE + NVG De-Tint + IR Cascade) • Thermal LWIR (White-Hot, Black-Hot, Ironbow)<br>
+            <strong>AI Ensemble:</strong> MegaDetector v1000 (YOLOv11L) + TrapperAI Forest (YOLOv8m) + Safari Predators + COCO Wildlife (Bear, Giraffe, Zebra, Elephant, Lion, Tiger, Wolf, Lynx, Deer, Boar)
         </div>
     </div>
 </div>

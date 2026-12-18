@@ -1,110 +1,48 @@
+import base64
 import os
-from pathlib import Path
-import time
-import math
-import uuid
 import threading
+import time
+import uuid
+from pathlib import Path
+
 import cv2
 import numpy as np
 import requests
-import dill  # Needed for PyTorch checkpoints with custom serialization
-
 from django.conf import settings
-from django.shortcuts import render, redirect
-from django.http import StreamingHttpResponse, Http404
-from ultralytics import YOLO
+from django.http import Http404, StreamingHttpResponse
+from django.shortcuts import redirect, render
 
-MODEL_DIR = Path(settings.BASE_DIR) / "project" / "model"
+from .vision_engine import (
+    ACCURACY_MODES,
+    AVAILABLE_MODELS,
+    THERMAL_PALETTES,
+    VISION_MODES,
+    detect_wildlife,
+    preload_models,
+)
 
-# Load models safely into a registry
-_models_cache = {}
+# Preload locally available models on startup
+preload_models()
 
-AVAILABLE_MODELS = {
-    "safari": {
-        "id": "safari",
-        "name": "Safari & Predators",
-        "species_count": 10,
-        "animals": "Lion, Tiger, Elephant, Cheetah, Jaguar, Rhino, Zebra, Buffalo, Fox, Panda",
-        "filename": "safari_animals.pt"
-    },
-    "forest": {
-        "id": "forest",
-        "name": "Forest & Woodland Wildlife",
-        "species_count": 18,
-        "animals": "Gray Wolf, Eurasian Lynx, Wild Boar, Red Deer, Moose, Badger, Fox, Hare, etc.",
-        "filename": "forest_animals.pt"
-    },
-    "all": {
-        "id": "all",
-        "name": "Combined Wildlife (All 25+ Animals)",
-        "species_count": 28,
-        "animals": "Lion, Tiger, Leopard, Cheetah, Wolf, Lynx, Elephant, Rhino, Zebra, Boar, Deer, etc.",
-        "filename": None
-    },
-    "original": {
-        "id": "original",
-        "name": "Original 4-Class Model",
-        "species_count": 4,
-        "animals": "Elephant, Leopard, Boar, Tiger",
-        "filename": "best.pt"
-    }
-}
-
-MODEL_URLS = {
-    "forest": "https://huggingface.co/OSCF/TrapperAI-v02.2024/resolve/main/TrapperAI-v02.2024-YOLOv8-m.pt",
-    "safari": "https://huggingface.co/spaces/ldebele/animal_detection_app/resolve/main/best.pt",
-}
-
-def get_yolo_model(model_key="safari"):
-    """Fetch or lazy-load the YOLO model, downloading weights if missing."""
-    if model_key in _models_cache:
-        return _models_cache[model_key]
-
-    meta = AVAILABLE_MODELS.get(model_key, AVAILABLE_MODELS["safari"])
-    if meta["filename"]:
-        path = MODEL_DIR / meta["filename"]
-        if not path.exists() and model_key in MODEL_URLS:
-            try:
-                MODEL_DIR.mkdir(parents=True, exist_ok=True)
-                print(f"Downloading {meta['name']} weights to {path}...")
-                with requests.get(MODEL_URLS[model_key], stream=True, timeout=60) as r:
-                    r.raise_for_status()
-                    with open(path, "wb") as f:
-                        for chunk in r.iter_content(chunk_size=8192):
-                            f.write(chunk)
-            except Exception as e:
-                print(f"Failed to download {model_key} weights: {e}")
-
-        if not path.exists():
-            # Fallback to best.pt if specified file is missing
-            path = MODEL_DIR / "best.pt"
-        loaded = YOLO(str(path))
-        _models_cache[model_key] = loaded
-        return loaded
-    return None
-
-# Preload default models for instant response
-try:
-    get_yolo_model("safari")
-    get_yolo_model("forest")
-except Exception as e:
-    print(f"Model preloading note: {e}")
-
-# Media directory for uploaded videos
+# Media directory for uploaded videos and test images
 VIDEOS_DIR = Path(settings.MEDIA_ROOT) / "videos"
 VIDEOS_DIR.mkdir(parents=True, exist_ok=True)
+IMAGES_DIR = Path(settings.MEDIA_ROOT) / "images"
+IMAGES_DIR.mkdir(parents=True, exist_ok=True)
 
-# Cooldown and async handling for IoT server alerts
-_last_sent_time = 0
+# Cooldown and async handling for optional IoT webhook alerts
+_last_sent_time = 0.0
 _last_sent_animal = ""
 _iot_lock = threading.Lock()
+
 
 def _async_post(url, data):
     try:
         response = requests.post(url, data=data, timeout=3)
         print(f"IoT Notification: {data.get('value1')} -> HTTP {response.status_code}")
-    except Exception as e:
-        print(f"IoT Notification Failed: {e}")
+    except Exception as exc:
+        print(f"IoT Notification Failed: {exc}")
+
 
 def send_db(prediction):
     webhook_url = os.environ.get("IOT_WEBHOOK_URL", "").strip()
@@ -118,7 +56,6 @@ def send_db(prediction):
 
     with _iot_lock:
         now = time.time()
-        # Throttle: at most once every 3s for the same animal
         if pred == _last_sent_animal and (now - _last_sent_time) < 3.0:
             return
         _last_sent_time = now
@@ -127,85 +64,110 @@ def send_db(prediction):
     data = {"value1": pred}
     threading.Thread(target=_async_post, args=(webhook_url, data), daemon=True).start()
 
-# ----------------- Navigation Views -----------------
 
-def home(request):
-    return render(request, 'home.html', {
-        'available_models': AVAILABLE_MODELS.values()
-    })
+def _parse_vision_params(params):
+    """Extract and validate vision mode, model, thermal palette, and accuracy parameters."""
+    model_key = params.get("model", "max_wildlife")
+    if model_key not in AVAILABLE_MODELS:
+        model_key = "max_wildlife"
 
-def wild_page(request):
-    selected_model = request.GET.get('model', 'safari')
-    if selected_model not in AVAILABLE_MODELS:
-        selected_model = 'safari'
-    return render(request, 'detect.html', {
-        'selected_model': selected_model,
-        'model_info': AVAILABLE_MODELS[selected_model],
-        'available_models': AVAILABLE_MODELS.values(),
-    })
+    vision_mode = params.get("vision", "standard")
+    if vision_mode not in VISION_MODES:
+        vision_mode = "standard"
 
-def detection(request):
-    selected_model = request.GET.get('model', 'safari')
-    return StreamingHttpResponse(
-        start_live(request, selected_model),
-        content_type="multipart/x-mixed-replace;boundary=frame"
-    )
+    thermal_palette = params.get("palette", "auto")
+    if thermal_palette not in THERMAL_PALETTES:
+        thermal_palette = "auto"
+
+    accuracy_mode = params.get("accuracy", "max")
+    if accuracy_mode not in ACCURACY_MODES:
+        accuracy_mode = "max"
+
+    show_enhanced = params.get("enhanced", "1") != "0"
+    return {
+        "model_key": model_key,
+        "vision_mode": vision_mode,
+        "thermal_palette": thermal_palette,
+        "accuracy_mode": accuracy_mode,
+        "show_enhanced": show_enhanced,
+    }
+
+
+def _common_context(cfg):
+    return {
+        "selected_model": cfg["model_key"],
+        "model_info": AVAILABLE_MODELS[cfg["model_key"]],
+        "available_models": AVAILABLE_MODELS.values(),
+        "selected_vision": cfg["vision_mode"],
+        "vision_info": VISION_MODES[cfg["vision_mode"]],
+        "vision_modes": VISION_MODES.values(),
+        "selected_palette": cfg["thermal_palette"],
+        "thermal_palettes": THERMAL_PALETTES.values(),
+        "selected_accuracy": cfg["accuracy_mode"],
+        "accuracy_modes": ACCURACY_MODES.values(),
+        "show_enhanced": cfg["show_enhanced"],
+    }
+
 
 def make_status_frame(title="Wildlife Detection System", subtitle="Camera Unavailable", note="Check connection"):
     """Generate an informative JPEG frame for status / errors."""
     img = np.zeros((480, 640, 3), dtype=np.uint8)
-    cv2.putText(img, title, (110, 180), cv2.FONT_HERSHEY_SIMPLEX, 0.85, (0, 255, 200), 2)
-    cv2.putText(img, subtitle, (90, 230), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (0, 0, 255), 2)
-    cv2.putText(img, note, (60, 280), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (180, 180, 180), 1)
-    _, buffer = cv2.imencode('.jpg', img)
+    cv2.putText(img, title, (80, 180), cv2.FONT_HERSHEY_SIMPLEX, 0.85, (0, 255, 200), 2)
+    cv2.putText(img, subtitle, (80, 230), cv2.FONT_HERSHEY_SIMPLEX, 0.72, (0, 0, 255), 2)
+    cv2.putText(img, note, (55, 280), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (180, 180, 180), 1)
+    _, buffer = cv2.imencode(".jpg", img)
     return buffer.tobytes()
 
-def run_inference_on_frame(img, model_key="safari", min_confidence=0.55):
-    """Run detection using the selected model or combined ensemble."""
-    detected_animals = []
 
-    models_to_run = []
-    if model_key == "all":
-        models_to_run = [get_yolo_model("safari"), get_yolo_model("forest")]
-    else:
-        m = get_yolo_model(model_key)
-        if m:
-            models_to_run = [m]
+def _draw_hud(img, cfg, detections, prefix_text=""):
+    """Draw a clean semi-transparent HUD banner with active vision mode and detections."""
+    h, w = img.shape[:2]
+    overlay = img.copy()
+    cv2.rectangle(overlay, (0, 0), (w, 40), (15, 18, 24), cv2.FILLED)
+    cv2.addWeighted(overlay, 0.72, img, 0.28, 0, img)
 
-    for model in models_to_run:
-        if not model:
-            continue
-        results = model(img, stream=True)
-        for r in results:
-            boxes = r.boxes
-            for box in boxes:
-                confidence = math.ceil((float(box.conf[0]) * 100)) / 100
-                if confidence >= min_confidence:
-                    cls = int(box.cls[0])
-                    name = model.names.get(cls, f"Animal_{cls}")
-                    if not name or name == "-":
-                        continue
+    vision_badge = VISION_MODES[cfg["vision_mode"]]["badge"]
+    if cfg["vision_mode"] == "thermal":
+        vision_badge += f":{cfg['thermal_palette'].upper()}"
+    acc_badge = cfg["accuracy_mode"].upper()
 
-                    x1, y1, x2, y2 = [int(v) for v in box.xyxy[0]]
-                    detected_animals.append(name)
+    names = sorted(set(d["name"] for d in detections))
+    det_text = f"Detected: {', '.join(names)}" if names else "Scanning..."
 
-                    # Draw stylish bounding box & label pill
-                    color = (0, 255, 0)
-                    cv2.rectangle(img, (x1, y1), (x2, y2), color, 2)
-                    label = f"{name} {confidence:.2f}"
-                    label_size, _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.65, 2)
-                    top_left = (x1, max(y1 - label_size[1] - 8, 0))
-                    bottom_right = (x1 + label_size[0] + 6, max(y1, label_size[1] + 8))
-                    cv2.rectangle(img, top_left, bottom_right, color, cv2.FILLED)
-                    cv2.putText(img, label, (x1 + 3, max(y1 - 4, label_size[1])), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (0, 0, 0), 2)
+    parts = [f"[{vision_badge} | {acc_badge}]"]
+    if prefix_text:
+        parts.append(prefix_text)
+    parts.append(det_text)
+    hud_text = " | ".join(parts)
 
-                    send_db(name)
+    cv2.putText(img, hud_text[:95], (10, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.56, (0, 255, 220), 2)
 
-    return detected_animals
+
+# ----------------- Navigation Views -----------------
+
+def home(request):
+    return render(request, "home.html", {
+        "available_models": AVAILABLE_MODELS.values(),
+        "vision_modes": VISION_MODES.values(),
+    })
+
+
+def wild_page(request):
+    cfg = _parse_vision_params(request.GET)
+    return render(request, "detect.html", _common_context(cfg))
+
+
+def detection(request):
+    cfg = _parse_vision_params(request.GET)
+    return StreamingHttpResponse(
+        start_live(cfg),
+        content_type="multipart/x-mixed-replace;boundary=frame",
+    )
+
 
 # ----------------- Live Webcam Detection -----------------
 
-def start_live(request, model_key="safari"):
+def start_live(cfg):
     cap = cv2.VideoCapture(0)
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
@@ -214,56 +176,63 @@ def start_live(request, model_key="safari"):
         while True:
             if not cap.isOpened():
                 frame = make_status_frame(
-                    title="Live Webcam Stream",
+                    title="Live Camera Stream",
                     subtitle="Webcam Not Found or Access Denied",
-                    note="Ensure camera permissions are enabled in OS settings."
+                    note="Ensure camera permissions are enabled or use Video/Image Upload.",
                 )
-                yield (b'--frame\r\n'
-                       b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n\r\n')
+                yield (
+                    b"--frame\r\n"
+                    b"Content-Type: image/jpeg\r\n\r\n" + frame + b"\r\n\r\n"
+                )
                 time.sleep(1.0)
                 continue
 
             success, img = cap.read()
             if not success or img is None:
                 frame = make_status_frame(
-                    title="Live Webcam Stream",
+                    title="Live Camera Stream",
                     subtitle="Failed to Read Camera Feed",
-                    note="Check camera connection and try again."
+                    note="Check camera connection and try again.",
                 )
-                yield (b'--frame\r\n'
-                       b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n\r\n')
+                yield (
+                    b"--frame\r\n"
+                    b"Content-Type: image/jpeg\r\n\r\n" + frame + b"\r\n\r\n"
+                )
                 time.sleep(1.0)
                 continue
 
-            detected_animals = run_inference_on_frame(img, model_key=model_key, min_confidence=0.60)
+            annotated, detections = detect_wildlife(
+                img,
+                model_key=cfg["model_key"],
+                vision_mode=cfg["vision_mode"],
+                thermal_palette=cfg["thermal_palette"],
+                accuracy_mode=cfg["accuracy_mode"],
+                show_enhanced=cfg["show_enhanced"],
+                is_static_image=False,
+            )
 
-            # Draw HUD overlay
-            h, w = img.shape[:2]
-            overlay = img.copy()
-            cv2.rectangle(overlay, (0, 0), (w, 36), (15, 15, 15), cv2.FILLED)
-            cv2.addWeighted(overlay, 0.70, img, 0.30, 0, img)
+            for d in detections:
+                send_db(d["name"])
 
-            hud_text = f"Model: {model_key.upper()} | "
-            if detected_animals:
-                hud_text += f"Detected: {', '.join(set(detected_animals))}"
-            else:
-                hud_text += "Scanning for wild animals..."
-            cv2.putText(img, hud_text, (10, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.60, (0, 255, 255), 2)
+            _draw_hud(annotated, cfg, detections)
 
-            _, buffer = cv2.imencode('.jpg', img)
+            _, buffer = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 85])
             frame = buffer.tobytes()
 
-            yield (b'--frame\r\n'
-                   b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n\r\n')
+            yield (
+                b"--frame\r\n"
+                b"Content-Type: image/jpeg\r\n\r\n" + frame + b"\r\n\r\n"
+            )
     finally:
         cap.release()
 
+
 # ----------------- Video File Upload & Live Detection -----------------
 
-ALLOWED_VIDEO_EXTENSIONS = {'.mp4', '.avi', '.mov', '.mkv', '.webm'}
+ALLOWED_VIDEO_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".webm"}
+
 
 def get_available_videos():
-    """List videos in media/videos directory."""
     if not VIDEOS_DIR.exists():
         return []
     videos = []
@@ -271,65 +240,62 @@ def get_available_videos():
         if file.suffix.lower() in ALLOWED_VIDEO_EXTENSIONS:
             size_mb = file.stat().st_size / (1024 * 1024)
             videos.append({
-                'name': file.name,
-                'size': f"{size_mb:.1f} MB",
-                'path': file
+                "name": file.name,
+                "size": f"{size_mb:.1f} MB",
             })
     return videos
 
-def video_upload(request):
-    """View to upload a video or pick an existing sample video."""
-    error_message = None
-    selected_model = request.GET.get('model', 'safari')
 
-    if request.method == 'POST' and 'video_file' in request.FILES:
-        video_file = request.FILES['video_file']
-        selected_model = request.POST.get('model', 'safari')
+def video_upload(request):
+    error_message = None
+    cfg = _parse_vision_params(request.GET)
+
+    if request.method == "POST" and "video_file" in request.FILES:
+        cfg = _parse_vision_params(request.POST)
+        video_file = request.FILES["video_file"]
         ext = Path(video_file.name).suffix.lower()
 
         if ext not in ALLOWED_VIDEO_EXTENSIONS:
-            error_message = f"Unsupported video format '{ext}'. Allowed: {', '.join(ALLOWED_VIDEO_EXTENSIONS)}"
+            error_message = f"Unsupported video format '{ext}'. Allowed: {', '.join(sorted(ALLOWED_VIDEO_EXTENSIONS))}"
         else:
             safe_name = f"{uuid.uuid4().hex[:8]}_{Path(video_file.name).stem}{ext}"
             target_path = VIDEOS_DIR / safe_name
-            with open(target_path, 'wb+') as destination:
+            with open(target_path, "wb+") as destination:
                 for chunk in video_file.chunks():
                     destination.write(chunk)
 
-            return redirect(f"/video-detect/{safe_name}?model={selected_model}")
+            return redirect(
+                f"/video-detect/{safe_name}?model={cfg['model_key']}"
+                f"&vision={cfg['vision_mode']}&palette={cfg['thermal_palette']}"
+                f"&accuracy={cfg['accuracy_mode']}&enhanced={'1' if cfg['show_enhanced'] else '0'}"
+            )
 
-    existing_videos = get_available_videos()
-    return render(request, 'video_upload.html', {
-        'existing_videos': existing_videos,
-        'error_message': error_message,
-        'selected_model': selected_model,
-        'available_models': AVAILABLE_MODELS.values(),
-    })
+    ctx = _common_context(cfg)
+    ctx["existing_videos"] = get_available_videos()
+    ctx["error_message"] = error_message
+    return render(request, "video_upload.html", ctx)
+
 
 def video_detect(request, video_name):
-    """View to display the video playback page with real-time detection."""
-    target_path = VIDEOS_DIR / video_name
+    safe_name = Path(video_name).name
+    target_path = VIDEOS_DIR / safe_name
     if not target_path.exists():
-        raise Http404(f"Video '{video_name}' not found.")
+        raise Http404(f"Video '{safe_name}' not found.")
 
-    selected_model = request.GET.get('model', 'safari')
-    if selected_model not in AVAILABLE_MODELS:
-        selected_model = 'safari'
+    cfg = _parse_vision_params(request.GET)
+    ctx = _common_context(cfg)
+    ctx["video_name"] = safe_name
+    return render(request, "video_detect.html", ctx)
 
-    return render(request, 'video_detect.html', {
-        'video_name': video_name,
-        'selected_model': selected_model,
-        'model_info': AVAILABLE_MODELS[selected_model],
-        'available_models': AVAILABLE_MODELS.values(),
-    })
 
-def stream_video(video_path, model_key="safari"):
-    """Generator that reads an uploaded video file frame-by-frame, performs YOLO detection, and yields MJPEG frames."""
+def stream_video(video_path, cfg):
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
         err_frame = make_status_frame("Video Error", "Cannot open video file", str(video_path.name))
-        yield (b'--frame\r\n'
-               b'Content-Type: image/jpeg\r\n\r\n' + err_frame + b'\r\n\r\n')
+        yield (
+            b"--frame\r\n"
+            b"Content-Type: image/jpeg\r\n\r\n" + err_frame + b"\r\n\r\n"
+        )
         return
 
     src_fps = cap.get(cv2.CAP_PROP_FPS)
@@ -348,53 +314,134 @@ def stream_video(video_path, model_key="safari"):
                 end_frame = make_status_frame(
                     title="Wildlife Video Detection",
                     subtitle="Video Playback Finished",
-                    note=f"Processed {current_frame} frames. Reload to replay."
+                    note=f"Processed {current_frame} frames. Click Replay to run again.",
                 )
-                yield (b'--frame\r\n'
-                       b'Content-Type: image/jpeg\r\n\r\n' + end_frame + b'\r\n\r\n')
+                yield (
+                    b"--frame\r\n"
+                    b"Content-Type: image/jpeg\r\n\r\n" + end_frame + b"\r\n\r\n"
+                )
                 break
 
             current_frame += 1
 
-            detected_animals = run_inference_on_frame(img, model_key=model_key, min_confidence=0.55)
+            annotated, detections = detect_wildlife(
+                img,
+                model_key=cfg["model_key"],
+                vision_mode=cfg["vision_mode"],
+                thermal_palette=cfg["thermal_palette"],
+                accuracy_mode=cfg["accuracy_mode"],
+                show_enhanced=cfg["show_enhanced"],
+                is_static_image=False,
+            )
 
-            # Draw HUD overlay banner at top
-            h, w = img.shape[:2]
-            overlay = img.copy()
-            cv2.rectangle(overlay, (0, 0), (w, 38), (20, 20, 20), cv2.FILLED)
-            cv2.addWeighted(overlay, 0.65, img, 0.35, 0, img)
+            for d in detections:
+                send_db(d["name"])
 
-            hud_text = f"Frame: {current_frame}/{total_frames if total_frames > 0 else '?'}"
-            if detected_animals:
-                hud_text += f" | Detected: {', '.join(set(detected_animals))}"
-            else:
-                hud_text += " | Scanning for wild animals..."
+            frame_info = f"F:{current_frame}/{total_frames if total_frames > 0 else '?'}"
+            _draw_hud(annotated, cfg, detections, prefix_text=frame_info)
 
-            cv2.putText(img, hud_text, (12, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (0, 255, 255), 2)
-
-            _, buffer = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, 85])
+            _, buffer = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 85])
             frame = buffer.tobytes()
 
-            yield (b'--frame\r\n'
-                   b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n\r\n')
+            yield (
+                b"--frame\r\n"
+                b"Content-Type: image/jpeg\r\n\r\n" + frame + b"\r\n\r\n"
+            )
 
-            # Pace playback naturally
             elapsed = time.time() - t_start
             sleep_time = frame_delay - elapsed
             if sleep_time > 0:
                 time.sleep(sleep_time)
-
     finally:
         cap.release()
 
-def video_feed(request, video_name):
-    """Streaming endpoint for video detection."""
-    target_path = VIDEOS_DIR / video_name
-    if not target_path.exists():
-        raise Http404(f"Video '{video_name}' not found.")
 
-    selected_model = request.GET.get('model', 'safari')
+def video_feed(request, video_name):
+    safe_name = Path(video_name).name
+    target_path = VIDEOS_DIR / safe_name
+    if not target_path.exists():
+        raise Http404(f"Video '{safe_name}' not found.")
+
+    cfg = _parse_vision_params(request.GET)
     return StreamingHttpResponse(
-        stream_video(target_path, selected_model),
-        content_type="multipart/x-mixed-replace;boundary=frame"
+        stream_video(target_path, cfg),
+        content_type="multipart/x-mixed-replace;boundary=frame",
     )
+
+
+# ----------------- Static Image Max-Accuracy Analysis -----------------
+
+ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tiff"}
+
+
+def _encode_b64_jpeg(img):
+    _, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 92])
+    return "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode("ascii")
+
+
+def image_detect(request):
+    """Upload or test a thermal / night-vision / daylight image with full TTA & Cascade max accuracy."""
+    cfg = _parse_vision_params(request.POST if request.method == "POST" else request.GET)
+    error_message = None
+    result_b64 = None
+    raw_b64 = None
+    detections = []
+    inference_ms = None
+    uploaded_name = None
+
+    sample_dir = Path(settings.BASE_DIR) / "project" / "static"
+    samples = []
+    for p in sorted(sample_dir.iterdir()):
+        if p.suffix.lower() in ALLOWED_IMAGE_EXTENSIONS:
+            samples.append(p.name)
+
+    target_img = None
+
+    if request.method == "POST" and "image_file" in request.FILES:
+        img_file = request.FILES["image_file"]
+        ext = Path(img_file.name).suffix.lower()
+        if ext not in ALLOWED_IMAGE_EXTENSIONS:
+            error_message = f"Unsupported image format '{ext}'. Allowed: {', '.join(sorted(ALLOWED_IMAGE_EXTENSIONS))}"
+        else:
+            file_bytes = np.frombuffer(img_file.read(), dtype=np.uint8)
+            target_img = cv2.imdecode(file_bytes, cv2.IMREAD_COLOR)
+            uploaded_name = img_file.name
+            if target_img is None:
+                error_message = "Could not decode uploaded image."
+    elif request.GET.get("sample"):
+        sample_name = Path(request.GET["sample"]).name
+        sample_path = sample_dir / sample_name
+        if sample_path.exists():
+            target_img = cv2.imread(str(sample_path))
+            uploaded_name = sample_name
+
+    if target_img is not None:
+        t0 = time.time()
+        annotated, detections = detect_wildlife(
+            target_img,
+            model_key=cfg["model_key"],
+            vision_mode=cfg["vision_mode"],
+            thermal_palette=cfg["thermal_palette"],
+            accuracy_mode=cfg["accuracy_mode"],
+            show_enhanced=cfg["show_enhanced"],
+            is_static_image=True,
+        )
+        inference_ms = round((time.time() - t0) * 1000.0, 1)
+        _draw_hud(annotated, cfg, detections)
+        raw_b64 = _encode_b64_jpeg(target_img)
+        result_b64 = _encode_b64_jpeg(annotated)
+
+        for d in detections:
+            send_db(d["name"])
+
+    ctx = _common_context(cfg)
+    ctx.update({
+        "error_message": error_message,
+        "result_b64": result_b64,
+        "raw_b64": raw_b64,
+        "detections": detections,
+        "inference_ms": inference_ms,
+        "uploaded_name": uploaded_name,
+        "samples": samples,
+    })
+    return render(request, "image_detect.html", ctx)
