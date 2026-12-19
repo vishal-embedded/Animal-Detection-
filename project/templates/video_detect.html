@@ -7,15 +7,17 @@
         color: #f8f9fa;
         min-height: 100vh;
     }
+
     .player-card {
         background-color: #1a1a1a;
         border-radius: 14px;
         padding: 20px;
-        box-shadow: 0 10px 30px rgba(0,0,0,0.7);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
         border: 1px solid #2e2e2e;
         display: inline-block;
         max-width: 100%;
     }
+
     #videoFeed {
         max-width: 100%;
         max-height: 70vh;
@@ -23,6 +25,7 @@
         border: 2px solid #28a745;
         background-color: #000;
     }
+
     .control-bar {
         background-color: #1e222a;
         border: 1px solid #303642;
@@ -43,12 +46,15 @@
         </p>
 
         <div class="control-bar shadow-sm text-start">
-            <form method="GET" action="{% url 'video_detect' video_name=video_name %}" class="row g-2 align-items-end justify-content-center">
+            <form method="GET" action="{% url 'video_detect' video_name=video_name %}"
+                class="row g-2 align-items-end justify-content-center">
                 <div class="col-md-3">
                     <label class="form-label small text-secondary mb-1">Camera Vision Mode</label>
-                    <select name="vision" class="form-select form-select-sm bg-dark text-light border-secondary" onchange="this.form.submit()">
+                    <select name="vision" class="form-select form-select-sm bg-dark text-light border-secondary"
+                        onchange="this.form.submit()">
                         {% for v in vision_modes %}
-                        <option value="{{ v.id }}" {% if selected_vision == v.id %}selected{% endif %}>{{ v.name }}</option>
+                        <option value="{{ v.id }}" {% if selected_vision == v.id %}selected{% endif %}>{{ v.name }}
+                        </option>
                         {% endfor %}
                     </select>
                 </div>
@@ -56,9 +62,11 @@
                 {% if selected_vision == 'thermal' %}
                 <div class="col-md-2">
                     <label class="form-label small text-secondary mb-1">Thermal Palette</label>
-                    <select name="palette" class="form-select form-select-sm bg-dark text-light border-warning" onchange="this.form.submit()">
+                    <select name="palette" class="form-select form-select-sm bg-dark text-light border-warning"
+                        onchange="this.form.submit()">
                         {% for p in thermal_palettes %}
-                        <option value="{{ p.id }}" {% if selected_palette == p.id %}selected{% endif %}>{{ p.name }}</option>
+                        <option value="{{ p.id }}" {% if selected_palette == p.id %}selected{% endif %}>{{ p.name }}
+                        </option>
                         {% endfor %}
                     </select>
                 </div>
@@ -68,18 +76,22 @@
 
                 <div class="col-md-3">
                     <label class="form-label small text-secondary mb-1">AI Model Pack</label>
-                    <select name="model" class="form-select form-select-sm bg-dark text-light border-secondary" onchange="this.form.submit()">
+                    <select name="model" class="form-select form-select-sm bg-dark text-light border-secondary"
+                        onchange="this.form.submit()">
                         {% for m in available_models %}
-                        <option value="{{ m.id }}" {% if selected_model == m.id %}selected{% endif %}>{{ m.name }}</option>
+                        <option value="{{ m.id }}" {% if selected_model == m.id %}selected{% endif %}>{{ m.name }}
+                        </option>
                         {% endfor %}
                     </select>
                 </div>
 
                 <div class="col-md-2">
                     <label class="form-label small text-secondary mb-1">Accuracy Profile</label>
-                    <select name="accuracy" class="form-select form-select-sm bg-dark text-light border-secondary" onchange="this.form.submit()">
+                    <select name="accuracy" class="form-select form-select-sm bg-dark text-light border-secondary"
+                        onchange="this.form.submit()">
                         {% for a in accuracy_modes %}
-                        <option value="{{ a.id }}" {% if selected_accuracy == a.id %}selected{% endif %}>{{ a.name }}</option>
+                        <option value="{{ a.id }}" {% if selected_accuracy == a.id %}selected{% endif %}>{{ a.name }}
+                        </option>
                         {% endfor %}
                     </select>
                 </div>
@@ -87,7 +99,8 @@
                 {% if selected_vision != 'standard' %}
                 <div class="col-md-2">
                     <label class="form-label small text-secondary mb-1">Display Feed</label>
-                    <select name="enhanced" class="form-select form-select-sm bg-dark text-light border-secondary" onchange="this.form.submit()">
+                    <select name="enhanced" class="form-select form-select-sm bg-dark text-light border-secondary"
+                        onchange="this.form.submit()">
                         <option value="1" {% if show_enhanced %}selected{% endif %}>Enhanced View</option>
                         <option value="0" {% if not show_enhanced %}selected{% endif %}>Raw Feed + Boxes</option>
                     </select>
@@ -104,16 +117,20 @@
     </div>
 
     <div class="player-card">
-        <img id="videoFeed" src="{% url 'video_feed' video_name=video_name %}?model={{ selected_model }}&vision={{ selected_vision }}&palette={{ selected_palette }}&accuracy={{ selected_accuracy }}&enhanced={% if show_enhanced %}1{% else %}0{% endif %}" alt="Live Detection Stream"><br>
+        <img id="videoFeed"
+            src="{% url 'video_feed' video_name=video_name %}?model={{ selected_model }}&vision={{ selected_vision }}&palette={{ selected_palette }}&accuracy={{ selected_accuracy }}&enhanced={% if show_enhanced %}1{% else %}0{% endif %}"
+            alt="Live Detection Stream"><br>
 
         <div class="mt-4 d-flex justify-content-center gap-3 flex-wrap">
             <button class="btn btn-outline-warning px-4 py-2" onclick="replayStream()">
                 🔄 Replay Video
             </button>
-            <a class="btn btn-outline-info px-4 py-2" href="{% url 'video_upload' %}?model={{ selected_model }}&vision={{ selected_vision }}&palette={{ selected_palette }}&accuracy={{ selected_accuracy }}">
+            <a class="btn btn-outline-info px-4 py-2"
+                href="{% url 'video_upload' %}?model={{ selected_model }}&vision={{ selected_vision }}&palette={{ selected_palette }}&accuracy={{ selected_accuracy }}">
                 📁 Upload Another Video
             </a>
-            <a class="btn btn-outline-secondary px-4 py-2" href="{% url 'wild' %}?model={{ selected_model }}&vision={{ selected_vision }}&palette={{ selected_palette }}&accuracy={{ selected_accuracy }}">
+            <a class="btn btn-outline-secondary px-4 py-2"
+                href="{% url 'wild' %}?model={{ selected_model }}&vision={{ selected_vision }}&palette={{ selected_palette }}&accuracy={{ selected_accuracy }}">
                 📷 Switch to Live Camera
             </a>
             <a class="btn btn-danger px-4 py-2" href="{% url 'home' %}">
@@ -124,11 +141,11 @@
 </div>
 
 <script>
-function replayStream() {
-    const feed = document.getElementById('videoFeed');
-    const currentSrc = feed.src.split('&t=')[0].split('?t=')[0];
-    const sep = currentSrc.includes('?') ? '&' : '?';
-    feed.src = currentSrc + sep + 't=' + new Date().getTime();
-}
+    function replayStream() {
+        const feed = document.getElementById('videoFeed');
+        const currentSrc = feed.src.split('&t=')[0].split('?t=')[0];
+        const sep = currentSrc.includes('?') ? '&' : '?';
+        feed.src = currentSrc + sep + 't=' + new Date().getTime();
+    }
 </script>
 {% endblock content %}
